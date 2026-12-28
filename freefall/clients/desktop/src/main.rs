@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod components;
 mod contracts;
 mod state;
+mod theme;
 mod tray;
 mod worker;
 
@@ -176,6 +178,7 @@ impl DesktopApp {
 
 impl eframe::App for DesktopApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        theme::apply_skypilot_theme(ctx);
         self.drain_events();
 
         if let Some(tray) = &self.tray {
@@ -203,113 +206,195 @@ impl eframe::App for DesktopApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
 
-        egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
+        let (status_label, status_tone) = match self.brain_status {
+            BrainStatus::Stopped => ("Brain: Stopped", components::StatusTone::Disconnected),
+            BrainStatus::Starting => ("Brain: Starting...", components::StatusTone::Working),
+            BrainStatus::Connecting => ("Brain: Connecting...", components::StatusTone::Working),
+            BrainStatus::Authenticating => ("Brain: Authenticating...", components::StatusTone::Working),
+            BrainStatus::Ready => ("Brain: Ready", components::StatusTone::Success),
+            BrainStatus::RunningTask => ("Brain: Running", components::StatusTone::Working),
+            BrainStatus::Cancelling => ("Brain: Cancelling...", components::StatusTone::Warning),
+            BrainStatus::Stopping => ("Brain: Stopping...", components::StatusTone::Warning),
+            BrainStatus::Failed => ("Brain: Failed", components::StatusTone::Error),
+        };
+
+        egui::TopBottomPanel::top("header_bar").show(ctx, |ui| {
+            ui.add_space(theme::SPACE_XS);
             ui.horizontal(|ui| {
-                ui.heading("SkyPilot");
-                ui.separator();
-                ui.selectable_value(&mut self.tab, AppTab::Session, "Session");
-                ui.selectable_value(&mut self.tab, AppTab::History, "History");
-                ui.selectable_value(&mut self.tab, AppTab::Settings, "Settings");
-                ui.selectable_value(&mut self.tab, AppTab::Onboarding, "Onboarding");
+                ui.label(egui::RichText::new("SkyPilot").heading().color(theme::TEXT_PRIMARY));
+                ui.label(egui::RichText::new("Windows Desktop Agent").small().color(theme::TEXT_SECONDARY));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let (label, color) = match self.brain_status {
-                        BrainStatus::Stopped => ("Brain: Stopped", egui::Color32::GRAY),
-                        BrainStatus::Starting => ("Brain: Starting...", egui::Color32::YELLOW),
-                        BrainStatus::Connecting => ("Brain: Connecting...", egui::Color32::YELLOW),
-                        BrainStatus::Authenticating => ("Brain: Authenticating...", egui::Color32::YELLOW),
-                        BrainStatus::Ready => ("Brain: Ready", egui::Color32::GREEN),
-                        BrainStatus::RunningTask => ("Brain: Running", egui::Color32::LIGHT_BLUE),
-                        BrainStatus::Cancelling => ("Brain: Cancelling...", egui::Color32::YELLOW),
-                        BrainStatus::Stopping => ("Brain: Stopping...", egui::Color32::YELLOW),
-                        BrainStatus::Failed => ("Brain: Failed", egui::Color32::RED),
-                    };
                     if matches!(self.brain_status, BrainStatus::Stopped | BrainStatus::Failed) {
-                        if ui.button("Start Brain").clicked() {
+                        if components::primary_button(ui, "Start Brain", true).clicked() {
                             let _ = self.cmd_tx.send(UiCommand::StartBrain {
                                 brain_addr: self.settings.brain_addr.clone(),
                             });
                         }
-                    } else if ui.button("Stop Brain").clicked() {
+                    } else if components::secondary_button(ui, "Stop Brain", true).clicked() {
                         let _ = self.cmd_tx.send(UiCommand::StopBrain);
                     }
-                    ui.colored_label(color, label);
+                    components::status_pill(ui, status_label, status_tone);
                 });
             });
+            ui.add_space(theme::SPACE_XS);
         });
+
+        egui::SidePanel::left("nav_rail")
+            .resizable(false)
+            .exact_width(164.0)
+            .show(ctx, |ui| {
+                ui.add_space(theme::SPACE_SM);
+                let nav_items = [
+                    (AppTab::Session, "New Task"),
+                    (AppTab::History, "Activity"),
+                    (AppTab::Settings, "Settings"),
+                    (AppTab::Onboarding, "Overview & Setup"),
+                ];
+                for (tab, label) in nav_items {
+                    let selected = self.tab == tab;
+                    let text = if selected {
+                        egui::RichText::new(label).strong().color(theme::ACCENT_PRIMARY)
+                    } else {
+                        egui::RichText::new(label).color(theme::TEXT_SECONDARY)
+                    };
+                    if ui.selectable_label(selected, text).clicked() {
+                        self.tab = tab;
+                    }
+                }
+            });
 
         egui::CentralPanel::default().show(ctx, |ui| {
             if let Some(note) = &self.brain_note {
-                ui.small(note);
+                ui.label(egui::RichText::new(note).small().color(theme::TEXT_SECONDARY));
             }
             if let Some(banner) = &self.status_banner {
-                ui.colored_label(egui::Color32::LIGHT_BLUE, banner);
+                components::banner(ui, "Status", banner, components::StatusTone::Working);
+                ui.add_space(theme::SPACE_SM);
             }
-            ui.separator();
 
             match self.tab {
                 AppTab::Session => {
-                    ui.label("Task Prompt:");
-                    ui.text_edit_multiline(&mut self.prompt_input);
-                    ui.horizontal(|ui| {
-                        ui.label("Mode:");
-                        egui::ComboBox::from_id_salt("mode_select")
-                            .selected_text(&self.selected_mode)
-                            .show_ui(ui, |ui| {
-                                for m in ["background", "guide", "dry-run", "drive"] {
+                    components::card(ui, |ui| {
+                        ui.label(egui::RichText::new("New Task").heading().color(theme::TEXT_PRIMARY));
+                        ui.add_space(theme::SPACE_XS);
+                        ui.add(
+                            egui::TextEdit::multiline(&mut self.prompt_input)
+                                .desired_rows(5)
+                                .desired_width(f32::INFINITY)
+                                .hint_text("Describe what you want SkyPilot to do on your desktop..."),
+                        );
+                        ui.add_space(theme::SPACE_SM);
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new("Mode:").color(theme::TEXT_SECONDARY));
+                            egui::ComboBox::from_id_salt("mode_select")
+                                .selected_text(&self.selected_mode)
+                                .show_ui(ui, |ui| {
+                                    for m in ["background", "guide", "dry-run", "drive"] {
                                     ui.selectable_value(&mut self.selected_mode, m.to_string(), m);
                                 }
                             });
                         ui.checkbox(&mut self.private_mode, "Private mode");
                     });
+                    ui.add_space(theme::SPACE_SM);
                     ui.horizontal(|ui| {
                         let can_send = self.can_submit_task();
-                        if ui.add_enabled(can_send, egui::Button::new("Run Task")).clicked() {
+                        if components::primary_button(ui, "Start Task", can_send).clicked() {
                             self.submit_task_from_ui();
                         }
                         let can_cancel = self.brain_status == BrainStatus::RunningTask;
-                        if ui.add_enabled(can_cancel, egui::Button::new("Cancel")).clicked() {
+                        if components::secondary_button(ui, "Cancel", can_cancel).clicked() {
                             self.cancel_task_from_ui();
                         }
                     });
+                    });
                 }
                 AppTab::History => {
-                    ui.heading("Task History");
-                    egui::ScrollArea::vertical().show(ui, |ui| {
-                        if self.history.is_empty() {
-                            ui.label("No tasks yet.");
-                        } else {
-                            for item in &self.history {
-                                ui.label(item);
+                    components::card(ui, |ui| {
+                        ui.label(egui::RichText::new("Activity").heading().color(theme::TEXT_PRIMARY));
+                        ui.label(
+                            egui::RichText::new("Chronological record of tasks and Brain events.")
+                                .small()
+                                .color(theme::TEXT_SECONDARY),
+                        );
+                        ui.add_space(theme::SPACE_SM);
+                        egui::ScrollArea::vertical().show(ui, |ui| {
+                            if self.history.is_empty() {
+                                components::banner(
+                                    ui,
+                                    "No activity yet",
+                                    "Run a task from New Task to see live steps and outcomes here.",
+                                    components::StatusTone::Disconnected,
+                                );
+                            } else {
+                                for item in &self.history {
+                                    ui.label(egui::RichText::new(item).color(theme::TEXT_PRIMARY));
+                                    ui.add_space(theme::SPACE_XS);
+                                }
+                            }
+                        });
+                    });
+                }
+                AppTab::Settings => {
+                    components::card(ui, |ui| {
+                        ui.label(egui::RichText::new("Settings").heading().color(theme::TEXT_PRIMARY));
+                        ui.add_space(theme::SPACE_SM);
+                        ui.label(egui::RichText::new("Connection").strong().color(theme::ACCENT_PRIMARY));
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new("Brain WebSocket:").color(theme::TEXT_SECONDARY));
+                            ui.text_edit_singleline(&mut self.settings.brain_addr);
+                        });
+                        ui.add_space(theme::SPACE_SM);
+                        ui.label(egui::RichText::new("Privacy & Window").strong().color(theme::ACCENT_PRIMARY));
+                        ui.checkbox(&mut self.settings.private_by_default, "Private mode by default");
+                        ui.checkbox(
+                            &mut self.settings.minimize_to_tray_on_close,
+                            "Minimize to tray on window close",
+                        );
+                        ui.checkbox(&mut self.settings.overlay_enabled, "Show floating companion");
+                        ui.add_space(theme::SPACE_MD);
+                        if components::primary_button(ui, "Save Settings", true).clicked() {
+                            match self.settings.save() {
+                                Ok(()) => self.status_banner = Some("Settings saved.".into()),
+                                Err(e) => self.status_banner = Some(format!("Save failed: {e}")),
                             }
                         }
                     });
                 }
-                AppTab::Settings => {
-                    ui.heading("Settings");
-                    ui.horizontal(|ui| {
-                        ui.label("Brain WebSocket:");
-                        ui.text_edit_singleline(&mut self.settings.brain_addr);
-                    });
-                    ui.checkbox(&mut self.settings.private_by_default, "Private mode by default");
-                    ui.checkbox(&mut self.settings.minimize_to_tray_on_close, "Minimize to tray on window close");
-                    ui.checkbox(&mut self.settings.overlay_enabled, "Show floating overlay");
-                    if ui.button("Save Settings").clicked() {
-                        match self.settings.save() {
-                            Ok(()) => self.status_banner = Some("Settings saved.".into()),
-                            Err(e) => self.status_banner = Some(format!("Save failed: {e}")),
-                        }
-                    }
-                }
                 AppTab::Onboarding => {
-                    ui.heading("Welcome to SkyPilot");
-                    ui.label("1. Python Brain: Runs locally on loopback (ws://127.0.0.1:8765).");
-                    ui.label("2. Safety & Privacy: SafetyGate and FrameGuard protect sensitive actions.");
-                    ui.label("3. Emergency Stop: Press Esc twice at any time to stop.");
-                    if ui.button("Complete Onboarding").clicked() {
-                        self.settings.onboarding_complete = true;
-                        let _ = self.settings.save();
-                        self.tab = AppTab::Session;
-                    }
+                    components::card(ui, |ui| {
+                        ui.label(
+                            egui::RichText::new("Overview & Setup")
+                                .heading()
+                                .color(theme::TEXT_PRIMARY),
+                        );
+                        ui.add_space(theme::SPACE_SM);
+                        components::banner(
+                            ui,
+                            "1. Local Brain Connection",
+                            "SkyPilot connects to the local Python Brain over loopback (ws://127.0.0.1:8765) with owner-token authentication.",
+                            components::StatusTone::Working,
+                        );
+                        ui.add_space(theme::SPACE_SM);
+                        components::banner(
+                            ui,
+                            "2. Safety & Privacy",
+                            "SafetyGate and FrameGuard require explicit confirmation for sensitive actions and protect private windows.",
+                            components::StatusTone::Success,
+                        );
+                        ui.add_space(theme::SPACE_SM);
+                        components::banner(
+                            ui,
+                            "3. Emergency Stop",
+                            "Press Esc twice at any time to immediately stop the active task and detach.",
+                            components::StatusTone::Warning,
+                        );
+                        ui.add_space(theme::SPACE_MD);
+                        if components::primary_button(ui, "Complete Onboarding", true).clicked() {
+                            self.settings.onboarding_complete = true;
+                            let _ = self.settings.save();
+                            self.tab = AppTab::Session;
+                        }
+                    });
                 }
             }
         });
@@ -369,6 +454,7 @@ impl DesktopApp {
         }
 
         ctx.show_viewport_immediate(id, builder, |ov_ctx, _class| {
+            theme::apply_skypilot_theme(ov_ctx);
             if let Some(rect) = ov_ctx.input(|i| i.viewport().outer_rect) {
                 let pos = [rect.min.x, rect.min.y];
                 if pos[0].is_finite() && pos[1].is_finite() && self.settings.overlay_pos != Some(pos) {
@@ -377,7 +463,17 @@ impl DesktopApp {
             }
             egui::CentralPanel::default().show(ov_ctx, |ui| {
                 let header = ui.horizontal(|ui| {
-                    ui.strong("SkyPilot");
+                    ui.label(egui::RichText::new("SkyPilot").strong().color(theme::TEXT_PRIMARY));
+                    let (ov_label, ov_tone) = match self.brain_status {
+                        BrainStatus::Ready => ("Ready", components::StatusTone::Success),
+                        BrainStatus::RunningTask => ("Working", components::StatusTone::Working),
+                        BrainStatus::Failed => ("Error", components::StatusTone::Error),
+                        BrainStatus::Cancelling | BrainStatus::Stopping => {
+                            ("Stopping", components::StatusTone::Warning)
+                        }
+                        _ => ("Idle", components::StatusTone::Disconnected),
+                    };
+                    components::status_pill(ui, ov_label, ov_tone);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.small_button("Hide").clicked() {
                             self.settings.overlay_enabled = false;
