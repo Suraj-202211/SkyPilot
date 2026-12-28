@@ -89,3 +89,44 @@ pub fn banner(ui: &mut egui::Ui, title: &str, body: &str, tone: StatusTone) {
             });
         });
 }
+
+/// Custom-painted SkyPilot companion emblem reflecting live agent state.
+pub fn companion_avatar(ui: &mut egui::Ui, tone: StatusTone, size: f32) {
+    let color = tone.color();
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
+    let center = rect.center();
+    let painter = ui.painter();
+    let outer_r = size * 0.46;
+    let inner_r = size * 0.24;
+
+    painter.circle_filled(center, outer_r, SURFACE_ELEVATED);
+    painter.circle_stroke(center, outer_r, Stroke::new(1.5, color));
+    painter.circle_filled(
+        center,
+        inner_r * 1.35,
+        Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 0x35),
+    );
+    painter.circle_filled(center, inner_r, color);
+}
+
+/// Tactile mode selector chip replacing generic dropdowns.
+pub fn mode_chip(ui: &mut egui::Ui, selected: bool, title: &str, subtitle: &str) -> egui::Response {
+    let fill = if selected { SURFACE_ELEVATED } else { SURFACE_MAIN };
+    let border = if selected { ACCENT_PRIMARY } else { BORDER_SUBTLE };
+    let title_color = if selected { ACCENT_PRIMARY } else { TEXT_PRIMARY };
+
+    let frame = Frame::new()
+        .fill(fill)
+        .stroke(Stroke::new(if selected { 1.5 } else { 1.0 }, border))
+        .corner_radius(CornerRadius::same(RADIUS_MD))
+        .inner_margin(Margin::symmetric(10, 6));
+
+    let resp = frame.show(ui, |ui| {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.label(RichText::new(title).strong().color(title_color));
+            ui.label(RichText::new(subtitle).small().color(TEXT_SECONDARY));
+        });
+    });
+    resp.response.interact(egui::Sense::click())
+}

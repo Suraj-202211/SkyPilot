@@ -221,8 +221,26 @@ impl eframe::App for DesktopApp {
         egui::TopBottomPanel::top("header_bar").show(ctx, |ui| {
             ui.add_space(theme::SPACE_XS);
             ui.horizontal(|ui| {
+                components::companion_avatar(ui, status_tone, 24.0);
                 ui.label(egui::RichText::new("SkyPilot").heading().color(theme::TEXT_PRIMARY));
-                ui.label(egui::RichText::new("Windows Desktop Agent").small().color(theme::TEXT_SECONDARY));
+                ui.separator();
+                let nav_items = [
+                    (AppTab::Session, "Companion"),
+                    (AppTab::History, "Activity"),
+                    (AppTab::Settings, "Settings"),
+                    (AppTab::Onboarding, "Setup & Safety"),
+                ];
+                for (tab, label) in nav_items {
+                    let selected = self.tab == tab;
+                    let text = if selected {
+                        egui::RichText::new(label).strong().color(theme::ACCENT_PRIMARY)
+                    } else {
+                        egui::RichText::new(label).color(theme::TEXT_SECONDARY)
+                    };
+                    if ui.selectable_label(selected, text).clicked() {
+                        self.tab = tab;
+                    }
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if matches!(self.brain_status, BrainStatus::Stopped | BrainStatus::Failed) {
                         if components::primary_button(ui, "Start Brain", true).clicked() {
@@ -239,30 +257,6 @@ impl eframe::App for DesktopApp {
             ui.add_space(theme::SPACE_XS);
         });
 
-        egui::SidePanel::left("nav_rail")
-            .resizable(false)
-            .exact_width(164.0)
-            .show(ctx, |ui| {
-                ui.add_space(theme::SPACE_SM);
-                let nav_items = [
-                    (AppTab::Session, "New Task"),
-                    (AppTab::History, "Activity"),
-                    (AppTab::Settings, "Settings"),
-                    (AppTab::Onboarding, "Overview & Setup"),
-                ];
-                for (tab, label) in nav_items {
-                    let selected = self.tab == tab;
-                    let text = if selected {
-                        egui::RichText::new(label).strong().color(theme::ACCENT_PRIMARY)
-                    } else {
-                        egui::RichText::new(label).color(theme::TEXT_SECONDARY)
-                    };
-                    if ui.selectable_label(selected, text).clicked() {
-                        self.tab = tab;
-                    }
-                }
-            });
-
         egui::CentralPanel::default().show(ctx, |ui| {
             if let Some(note) = &self.brain_note {
                 ui.label(egui::RichText::new(note).small().color(theme::TEXT_SECONDARY));
@@ -275,37 +269,62 @@ impl eframe::App for DesktopApp {
             match self.tab {
                 AppTab::Session => {
                     components::card(ui, |ui| {
-                        ui.label(egui::RichText::new("New Task").heading().color(theme::TEXT_PRIMARY));
-                        ui.add_space(theme::SPACE_XS);
+                        ui.horizontal(|ui| {
+                            components::companion_avatar(ui, status_tone, 40.0);
+                            ui.vertical(|ui| {
+                                ui.label(
+                                    egui::RichText::new("SkyPilot Companion")
+                                        .heading()
+                                        .color(theme::TEXT_PRIMARY),
+                                );
+                                ui.label(
+                                    egui::RichText::new(status_label)
+                                        .small()
+                                        .color(theme::TEXT_SECONDARY),
+                                );
+                            });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.checkbox(&mut self.private_mode, "Private mode");
+                            });
+                        });
+                        ui.add_space(theme::SPACE_SM);
                         ui.add(
                             egui::TextEdit::multiline(&mut self.prompt_input)
-                                .desired_rows(5)
+                                .desired_rows(4)
                                 .desired_width(f32::INFINITY)
-                                .hint_text("Describe what you want SkyPilot to do on your desktop..."),
+                                .hint_text("Ask SkyPilot to perform a desktop task..."),
                         );
                         ui.add_space(theme::SPACE_SM);
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new("Mode:").color(theme::TEXT_SECONDARY));
-                            egui::ComboBox::from_id_salt("mode_select")
-                                .selected_text(&self.selected_mode)
-                                .show_ui(ui, |ui| {
-                                    for m in ["background", "guide", "dry-run", "drive"] {
-                                    ui.selectable_value(&mut self.selected_mode, m.to_string(), m);
+                        ui.horizontal_wrapped(|ui| {
+                            for (mode, desc) in [
+                                ("background", "Silent window actions"),
+                                ("guide", "Step-by-step guidance"),
+                                ("dry-run", "Plan without acting"),
+                                ("drive", "Full interactive control"),
+                            ] {
+                                if components::mode_chip(
+                                    ui,
+                                    self.selected_mode == mode,
+                                    mode,
+                                    desc,
+                                )
+                                .clicked()
+                                {
+                                    self.selected_mode = mode.to_string();
                                 }
-                            });
-                        ui.checkbox(&mut self.private_mode, "Private mode");
-                    });
-                    ui.add_space(theme::SPACE_SM);
-                    ui.horizontal(|ui| {
-                        let can_send = self.can_submit_task();
-                        if components::primary_button(ui, "Start Task", can_send).clicked() {
-                            self.submit_task_from_ui();
-                        }
-                        let can_cancel = self.brain_status == BrainStatus::RunningTask;
-                        if components::secondary_button(ui, "Cancel", can_cancel).clicked() {
-                            self.cancel_task_from_ui();
-                        }
-                    });
+                            }
+                        });
+                        ui.add_space(theme::SPACE_SM);
+                        ui.horizontal(|ui| {
+                            let can_send = self.can_submit_task();
+                            if components::primary_button(ui, "Start Task", can_send).clicked() {
+                                self.submit_task_from_ui();
+                            }
+                            let can_cancel = self.brain_status == BrainStatus::RunningTask;
+                            if components::secondary_button(ui, "Cancel", can_cancel).clicked() {
+                                self.cancel_task_from_ui();
+                            }
+                        });
                     });
                 }
                 AppTab::History => {
