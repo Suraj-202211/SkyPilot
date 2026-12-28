@@ -2,13 +2,14 @@
 
 use eframe::egui::{self, Color32, CornerRadius, FontId, Margin, Stroke, TextStyle, Visuals};
 
-pub const BG_BASE: Color32 = Color32::from_rgb(0x10, 0x14, 0x1C);
-pub const SURFACE_MAIN: Color32 = Color32::from_rgb(0x17, 0x1E, 0x29);
-pub const SURFACE_ELEVATED: Color32 = Color32::from_rgb(0x1C, 0x26, 0x35);
-pub const BORDER_SUBTLE: Color32 = Color32::from_rgb(0x2A, 0x35, 0x47);
+pub const BG_BASE: Color32 = Color32::from_rgb(0x0B, 0x0F, 0x17);
+pub const SURFACE_MAIN: Color32 = Color32::from_rgb(0x13, 0x19, 0x24);
+pub const SURFACE_ELEVATED: Color32 = Color32::from_rgb(0x19, 0x22, 0x31);
+pub const BORDER_SUBTLE: Color32 = Color32::from_rgb(0x26, 0x31, 0x44);
 
 pub const ACCENT_PRIMARY: Color32 = Color32::from_rgb(0x8D, 0xB8, 0xFF);
 pub const ACCENT_SECONDARY: Color32 = Color32::from_rgb(0xA9, 0x9B, 0xFF);
+pub const ACCENT_CYAN: Color32 = Color32::from_rgb(0x4C, 0xE0, 0xD2);
 
 pub const SEMANTIC_SUCCESS: Color32 = Color32::from_rgb(0x72, 0xD5, 0xA1);
 pub const SEMANTIC_WARNING: Color32 = Color32::from_rgb(0xF2, 0xC4, 0x77);

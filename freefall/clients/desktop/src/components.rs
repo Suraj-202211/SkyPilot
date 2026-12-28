@@ -90,23 +90,41 @@ pub fn banner(ui: &mut egui::Ui, title: &str, body: &str, tone: StatusTone) {
         });
 }
 
-/// Custom-painted SkyPilot companion emblem reflecting live agent state.
+/// Custom-painted SkyPilot luminous orb reflecting live agent state.
 pub fn companion_avatar(ui: &mut egui::Ui, tone: StatusTone, size: f32) {
     let color = tone.color();
     let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
     let center = rect.center();
     let painter = ui.painter();
     let outer_r = size * 0.46;
-    let inner_r = size * 0.24;
+    let inner_r = size * 0.22;
 
-    painter.circle_filled(center, outer_r, SURFACE_ELEVATED);
-    painter.circle_stroke(center, outer_r, Stroke::new(1.5, color));
+    // Soft outer halo
     painter.circle_filled(
         center,
-        inner_r * 1.35,
-        Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 0x35),
+        outer_r,
+        Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 0x18),
+    );
+    painter.circle_filled(center, outer_r * 0.86, SURFACE_ELEVATED);
+    painter.circle_stroke(center, outer_r * 0.86, Stroke::new(1.5, color));
+
+    // Inner luminous core
+    painter.circle_filled(
+        center,
+        inner_r * 1.45,
+        Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 0x3A),
     );
     painter.circle_filled(center, inner_r, color);
+
+    // Restrained orbital indicator when working/thinking
+    if matches!(tone, StatusTone::Working | StatusTone::Warning) {
+        let t = ui.ctx().input(|i| i.time) as f32;
+        let angle = t * 2.2;
+        let orbit_r = outer_r * 0.86;
+        let dot = egui::pos2(center.x + angle.cos() * orbit_r, center.y + angle.sin() * orbit_r);
+        painter.circle_filled(dot, (size * 0.07).max(2.5), TEXT_PRIMARY);
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+    }
 }
 
 /// Tactile mode selector chip replacing generic dropdowns.

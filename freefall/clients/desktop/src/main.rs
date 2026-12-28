@@ -268,64 +268,89 @@ impl eframe::App for DesktopApp {
 
             match self.tab {
                 AppTab::Session => {
-                    components::card(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            components::companion_avatar(ui, status_tone, 40.0);
-                            ui.vertical(|ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(theme::SPACE_SM);
+                        components::companion_avatar(ui, status_tone, 64.0);
+                        ui.add_space(theme::SPACE_XS);
+                        ui.label(
+                            egui::RichText::new("SkyPilot")
+                                .heading()
+                                .color(theme::TEXT_PRIMARY),
+                        );
+                        ui.label(
+                            egui::RichText::new(status_label)
+                                .small()
+                                .color(theme::TEXT_SECONDARY),
+                        );
+                    });
+                    ui.add_space(theme::SPACE_MD);
+
+                    if self.brain_status == BrainStatus::RunningTask {
+                        components::card(ui, |ui| {
+                            ui.label(
+                                egui::RichText::new("Active Task")
+                                    .strong()
+                                    .color(theme::ACCENT_PRIMARY),
+                            );
+                            if !self.prompt_input.trim().is_empty() {
                                 ui.label(
-                                    egui::RichText::new("SkyPilot Companion")
-                                        .heading()
+                                    egui::RichText::new(self.prompt_input.trim())
                                         .color(theme::TEXT_PRIMARY),
                                 );
+                            }
+                            ui.add_space(theme::SPACE_SM);
+                            if let Some(last) = self.history.last() {
                                 ui.label(
-                                    egui::RichText::new(status_label)
+                                    egui::RichText::new(last)
                                         .small()
                                         .color(theme::TEXT_SECONDARY),
                                 );
-                            });
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                ui.checkbox(&mut self.private_mode, "Private mode");
-                            });
-                        });
-                        ui.add_space(theme::SPACE_SM);
-                        ui.add(
-                            egui::TextEdit::multiline(&mut self.prompt_input)
-                                .desired_rows(4)
-                                .desired_width(f32::INFINITY)
-                                .hint_text("Ask SkyPilot to perform a desktop task..."),
-                        );
-                        ui.add_space(theme::SPACE_SM);
-                        ui.horizontal_wrapped(|ui| {
-                            for (mode, desc) in [
-                                ("background", "Silent window actions"),
-                                ("guide", "Step-by-step guidance"),
-                                ("dry-run", "Plan without acting"),
-                                ("drive", "Full interactive control"),
-                            ] {
-                                if components::mode_chip(
-                                    ui,
-                                    self.selected_mode == mode,
-                                    mode,
-                                    desc,
-                                )
-                                .clicked()
-                                {
-                                    self.selected_mode = mode.to_string();
-                                }
+                                ui.add_space(theme::SPACE_SM);
                             }
-                        });
-                        ui.add_space(theme::SPACE_SM);
-                        ui.horizontal(|ui| {
-                            let can_send = self.can_submit_task();
-                            if components::primary_button(ui, "Start Task", can_send).clicked() {
-                                self.submit_task_from_ui();
-                            }
-                            let can_cancel = self.brain_status == BrainStatus::RunningTask;
-                            if components::secondary_button(ui, "Cancel", can_cancel).clicked() {
+                            if components::secondary_button(ui, "Stop Task (Esc ×2)", true).clicked() {
                                 self.cancel_task_from_ui();
                             }
                         });
-                    });
+                    } else {
+                        components::card(ui, |ui| {
+                            ui.add(
+                                egui::TextEdit::multiline(&mut self.prompt_input)
+                                    .desired_rows(4)
+                                    .desired_width(f32::INFINITY)
+                                    .hint_text("Ask SkyPilot to perform a desktop task..."),
+                            );
+                            ui.add_space(theme::SPACE_SM);
+                            ui.horizontal_wrapped(|ui| {
+                                for (mode, desc) in [
+                                    ("background", "Silent window actions"),
+                                    ("guide", "Step-by-step guidance"),
+                                    ("dry-run", "Plan without acting"),
+                                    ("drive", "Full interactive control"),
+                                ] {
+                                    if components::mode_chip(
+                                        ui,
+                                        self.selected_mode == mode,
+                                        mode,
+                                        desc,
+                                    )
+                                    .clicked()
+                                    {
+                                        self.selected_mode = mode.to_string();
+                                    }
+                                }
+                            });
+                            ui.add_space(theme::SPACE_SM);
+                            ui.horizontal(|ui| {
+                                let can_send = self.can_submit_task();
+                                if components::primary_button(ui, "Start Task", can_send).clicked() {
+                                    self.submit_task_from_ui();
+                                }
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    ui.checkbox(&mut self.private_mode, "Private mode");
+                                });
+                            });
+                        });
+                    }
                 }
                 AppTab::History => {
                     components::card(ui, |ui| {

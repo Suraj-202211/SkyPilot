@@ -15,7 +15,7 @@ SkyPilot provides a native Windows desktop interface for running AI-assisted des
 
 ## Features
 
-- **Windows Desktop Application:** Left-rail navigation (`New Task`, `Activity`, `Settings`, `Overview & Setup`) with live Brain status pills.
+- **Windows Desktop Application:** Companion-first interface (`Companion`, `Activity`, `Settings`, `Setup & Safety`) centered around the live SkyPilot Orb and tactile mode chips.
 - **Task Execution Modes:** `background`, `guide`, `dry-run`, and `drive` modes, plus Private mode toggle.
 - **Activity & History:** Chronological record of submitted tasks and Brain events.
 - **Safety & Privacy Controls:** Explicit confirmation prompts for sensitive actions, `FrameGuard` privacy boundaries, and local control-channel token authentication.
