@@ -210,55 +210,89 @@ impl eframe::App for DesktopApp {
         }
 
         let (status_label, status_tone) = match self.brain_status {
-            BrainStatus::Stopped => ("Brain: Stopped", components::StatusTone::Disconnected),
-            BrainStatus::Starting => ("Brain: Starting...", components::StatusTone::Working),
-            BrainStatus::Connecting => ("Brain: Connecting...", components::StatusTone::Working),
-            BrainStatus::Authenticating => ("Brain: Authenticating...", components::StatusTone::Working),
-            BrainStatus::Ready => ("Brain: Ready", components::StatusTone::Success),
-            BrainStatus::RunningTask => ("Brain: Running", components::StatusTone::Working),
-            BrainStatus::Cancelling => ("Brain: Cancelling...", components::StatusTone::Warning),
-            BrainStatus::Stopping => ("Brain: Stopping...", components::StatusTone::Warning),
-            BrainStatus::Failed => ("Brain: Failed", components::StatusTone::Error),
+            BrainStatus::Stopped => ("Not connected", components::StatusTone::Disconnected),
+            BrainStatus::Starting => ("Starting", components::StatusTone::Working),
+            BrainStatus::Connecting => ("Connecting", components::StatusTone::Working),
+            BrainStatus::Authenticating => ("Authenticating", components::StatusTone::Working),
+            BrainStatus::Ready => ("Ready", components::StatusTone::Success),
+            BrainStatus::RunningTask => ("Working", components::StatusTone::Working),
+            BrainStatus::Cancelling => ("Cancelling", components::StatusTone::Warning),
+            BrainStatus::Stopping => ("Stopping", components::StatusTone::Warning),
+            BrainStatus::Failed => ("Not reachable", components::StatusTone::Error),
         };
 
-        egui::TopBottomPanel::top("header_bar").show(ctx, |ui| {
-            ui.add_space(theme::SPACE_XS);
-            ui.horizontal(|ui| {
-                components::companion_avatar(ui, status_tone, 24.0);
-                ui.label(egui::RichText::new("SkyPilot").heading().color(theme::TEXT_PRIMARY));
-                ui.separator();
-                let nav_items = [
-                    (AppTab::Session, "Companion"),
-                    (AppTab::History, "Activity"),
-                    (AppTab::Settings, "Settings"),
-                    (AppTab::Onboarding, "Setup & Safety"),
-                ];
-                for (tab, label) in nav_items {
-                    let selected = self.tab == tab;
-                    let text = if selected {
-                        egui::RichText::new(label).strong().color(theme::ACCENT_PRIMARY)
-                    } else {
-                        egui::RichText::new(label).color(theme::TEXT_SECONDARY)
-                    };
-                    if ui.selectable_label(selected, text).clicked() {
-                        self.tab = tab;
-                    }
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if matches!(self.brain_status, BrainStatus::Stopped | BrainStatus::Failed) {
-                        if components::primary_button(ui, "Start Brain", true).clicked() {
-                            let _ = self.cmd_tx.send(UiCommand::StartBrain {
-                                brain_addr: self.settings.brain_addr.clone(),
-                            });
+        // FreeFall PopoverView header: identity + status dot on left, Start/Stop on right.
+        egui::TopBottomPanel::top("popover_header")
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::SURFACE_MAIN)
+                    .inner_margin(egui::Margin::symmetric(14, 10)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    components::character_companion(ui, status_tone, 20.0);
+                    ui.label(
+                        egui::RichText::new("SkyPilot")
+                            .strong()
+                            .color(theme::TEXT_PRIMARY),
+                    );
+                    let (dot_rect, _) =
+                        ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
+                    ui.painter()
+                        .circle_filled(dot_rect.center(), 3.5, status_tone.color());
+                    ui.label(
+                        egui::RichText::new(status_label)
+                            .small()
+                            .color(theme::TEXT_SECONDARY),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if matches!(self.brain_status, BrainStatus::Stopped | BrainStatus::Failed) {
+                            if components::primary_button(ui, "Start", true).clicked() {
+                                let _ = self.cmd_tx.send(UiCommand::StartBrain {
+                                    brain_addr: self.settings.brain_addr.clone(),
+                                });
+                            }
+                        } else if components::secondary_button(ui, "Stop", true).clicked() {
+                            let _ = self.cmd_tx.send(UiCommand::StopBrain);
                         }
-                    } else if components::secondary_button(ui, "Stop Brain", true).clicked() {
-                        let _ = self.cmd_tx.send(UiCommand::StopBrain);
-                    }
-                    components::status_pill(ui, status_label, status_tone);
+                    });
                 });
             });
-            ui.add_space(theme::SPACE_XS);
-        });
+
+        // FreeFall PopoverView footer: pinned navigation links separated by a hairline.
+        egui::TopBottomPanel::bottom("popover_footer")
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::SURFACE_MAIN)
+                    .stroke(egui::Stroke::new(1.0_f32, theme::BORDER_SUBTLE))
+                    .inner_margin(egui::Margin::symmetric(14, 8)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    for (tab, label) in [
+                        (AppTab::Session, "Ask"),
+                        (AppTab::History, "Activity"),
+                        (AppTab::Settings, "Settings"),
+                        (AppTab::Onboarding, "Safety"),
+                    ] {
+                        let selected = self.tab == tab;
+                        let text = if selected {
+                            egui::RichText::new(label)
+                                .small()
+                                .strong()
+                                .color(theme::ACCENT_PRIMARY)
+                        } else {
+                            egui::RichText::new(label)
+                                .small()
+                                .color(theme::TEXT_SECONDARY)
+                        };
+                        if ui.selectable_label(selected, text).clicked() {
+                            self.tab = tab;
+                        }
+                    }
+                });
+            });
 
         egui::CentralPanel::default().show(ctx, |ui| {
             if let Some(note) = &self.brain_note {
@@ -271,35 +305,20 @@ impl eframe::App for DesktopApp {
 
             match self.tab {
                 AppTab::Session => {
-                    ui.vertical_centered(|ui| {
-                        ui.add_space(theme::SPACE_SM);
-                        components::companion_avatar(ui, status_tone, 64.0);
-                        ui.add_space(theme::SPACE_XS);
-                        ui.label(
-                            egui::RichText::new("SkyPilot")
-                                .heading()
-                                .color(theme::TEXT_PRIMARY),
-                        );
-                        ui.label(
-                            egui::RichText::new(status_label)
-                                .small()
-                                .color(theme::TEXT_SECONDARY),
-                        );
-                    });
-                    ui.add_space(theme::SPACE_MD);
-
+                    ui.add_space(theme::SPACE_XS);
                     if matches!(
                         self.brain_status,
                         BrainStatus::RunningTask | BrainStatus::Cancelling | BrainStatus::Stopping
                     ) {
                         components::card(ui, |ui| {
                             let heading = match self.brain_status {
-                                BrainStatus::Cancelling => "Cancelling Task...",
+                                BrainStatus::Cancelling => "Cancelling...",
                                 BrainStatus::Stopping => "Stopping...",
-                                _ => "Active Task",
+                                _ => "Now",
                             };
                             ui.label(
                                 egui::RichText::new(heading)
+                                    .small()
                                     .strong()
                                     .color(theme::ACCENT_PRIMARY),
                             );
@@ -316,51 +335,80 @@ impl eframe::App for DesktopApp {
                                 ui.add_space(theme::SPACE_SM);
                             }
                             let can_cancel = self.brain_status == BrainStatus::RunningTask;
-                            if components::secondary_button(ui, "Stop Task (Esc ×2)", can_cancel)
+                            if components::secondary_button(ui, "Stop (Esc ×2)", can_cancel)
                                 .clicked()
                             {
                                 self.cancel_task_from_ui();
                             }
                         });
                     } else {
-                        components::card(ui, |ui| {
-                            ui.add(
-                                egui::TextEdit::multiline(&mut self.prompt_input)
-                                    .desired_rows(4)
-                                    .desired_width(f32::INFINITY)
-                                    .hint_text("Ask SkyPilot to perform a desktop task..."),
-                            );
-                            ui.add_space(theme::SPACE_SM);
-                            ui.horizontal_wrapped(|ui| {
-                                for (mode, desc) in [
-                                    ("background", "Silent window actions"),
-                                    ("guide", "Step-by-step guidance"),
-                                    ("dry-run", "Plan without acting"),
-                                    ("drive", "Full interactive control"),
-                                ] {
-                                    if components::mode_chip(
-                                        ui,
-                                        self.selected_mode == mode,
-                                        mode,
-                                        desc,
-                                    )
-                                    .clicked()
-                                    {
-                                        self.selected_mode = mode.to_string();
+                        ui.add(
+                            egui::TextEdit::multiline(&mut self.prompt_input)
+                                .desired_rows(3)
+                                .desired_width(f32::INFINITY)
+                                .hint_text("Ask SkyPilot..."),
+                        );
+                        ui.add_space(theme::SPACE_SM);
+                        // Compact segmented mode row matching FreeFall PopoverView
+                        egui::Frame::new()
+                            .fill(theme::SURFACE_ELEVATED)
+                            .corner_radius(egui::CornerRadius::same(theme::RADIUS_MD))
+                            .inner_margin(egui::Margin::same(3))
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 4.0;
+                                    for mode in ["background", "guide", "dry-run", "drive"] {
+                                        let active = self.selected_mode == mode;
+                                        let label = if active {
+                                            egui::RichText::new(mode)
+                                                .small()
+                                                .strong()
+                                                .color(theme::TEXT_PRIMARY)
+                                        } else {
+                                            egui::RichText::new(mode)
+                                                .small()
+                                                .color(theme::TEXT_SECONDARY)
+                                        };
+                                        if ui.selectable_label(active, label).clicked() {
+                                            self.selected_mode = mode.to_string();
+                                        }
                                     }
-                                }
-                            });
-                            ui.add_space(theme::SPACE_SM);
-                            ui.horizontal(|ui| {
-                                let can_send = self.can_submit_task();
-                                if components::primary_button(ui, "Start Task", can_send).clicked() {
-                                    self.submit_task_from_ui();
-                                }
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    ui.checkbox(&mut self.private_mode, "Private mode");
                                 });
                             });
+                        ui.add_space(theme::SPACE_SM);
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut self.private_mode, "Private");
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let can_send = self.can_submit_task();
+                                if components::primary_button(ui, "Run", can_send).clicked() {
+                                    self.submit_task_from_ui();
+                                }
+                            });
                         });
+                    }
+                    ui.add_space(theme::SPACE_SM);
+                    ui.separator();
+                    ui.add_space(theme::SPACE_XS);
+                    ui.label(
+                        egui::RichText::new("Recent")
+                            .small()
+                            .strong()
+                            .color(theme::TEXT_SECONDARY),
+                    );
+                    if self.history.is_empty() {
+                        ui.label(
+                            egui::RichText::new("No tasks yet. Press Esc twice to stop a running task.")
+                                .small()
+                                .color(theme::SEMANTIC_MUTED),
+                        );
+                    } else {
+                        for entry in self.history.iter().rev().take(5) {
+                            ui.label(
+                                egui::RichText::new(entry)
+                                    .small()
+                                    .color(theme::TEXT_SECONDARY),
+                            );
+                        }
                     }
                 }
                 AppTab::History => {
@@ -660,7 +708,8 @@ fn main() -> eframe::Result<()> {
     let tray = DesktopTray::new().ok();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([640.0, 440.0])
+            .with_inner_size([360.0, 520.0])
+            .with_min_inner_size([340.0, 380.0])
             .with_title("SkyPilot"),
         ..Default::default()
     };

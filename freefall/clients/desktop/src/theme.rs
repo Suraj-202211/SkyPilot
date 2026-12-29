@@ -2,22 +2,23 @@
 
 use eframe::egui::{self, Color32, CornerRadius, FontId, Margin, Stroke, TextStyle, Visuals};
 
-pub const BG_BASE: Color32 = Color32::from_rgb(0x0B, 0x0F, 0x17);
-pub const SURFACE_MAIN: Color32 = Color32::from_rgb(0x13, 0x19, 0x24);
-pub const SURFACE_ELEVATED: Color32 = Color32::from_rgb(0x19, 0x22, 0x31);
-pub const BORDER_SUBTLE: Color32 = Color32::from_rgb(0x26, 0x31, 0x44);
+pub const BG_BASE: Color32 = Color32::from_rgb(0x0D, 0x0F, 0x13);
+pub const SURFACE_MAIN: Color32 = Color32::from_rgb(0x15, 0x18, 0x1F);
+pub const SURFACE_ELEVATED: Color32 = Color32::from_rgb(0x1C, 0x20, 0x29);
+pub const BORDER_SUBTLE: Color32 = Color32::from_rgb(0x28, 0x2E, 0x3A);
 
-pub const ACCENT_PRIMARY: Color32 = Color32::from_rgb(0x8D, 0xB8, 0xFF);
-pub const ACCENT_SECONDARY: Color32 = Color32::from_rgb(0xA9, 0x9B, 0xFF);
-pub const ACCENT_CYAN: Color32 = Color32::from_rgb(0x4C, 0xE0, 0xD2);
+// FreeFall-inspired dark palette: canopy orange, sky blue, hold amber, cutaway red, landed green
+pub const ACCENT_PRIMARY: Color32 = Color32::from_rgb(0xFF, 0x72, 0x46);
+pub const ACCENT_SECONDARY: Color32 = Color32::from_rgb(0x7E, 0xAF, 0xFF);
+pub const ACCENT_CYAN: Color32 = Color32::from_rgb(0x38, 0xC9, 0x8B);
 
-pub const SEMANTIC_SUCCESS: Color32 = Color32::from_rgb(0x72, 0xD5, 0xA1);
-pub const SEMANTIC_WARNING: Color32 = Color32::from_rgb(0xF2, 0xC4, 0x77);
-pub const SEMANTIC_ERROR: Color32 = Color32::from_rgb(0xF0, 0x78, 0x82);
-pub const SEMANTIC_MUTED: Color32 = Color32::from_rgb(0x7B, 0x89, 0xA0);
+pub const SEMANTIC_SUCCESS: Color32 = Color32::from_rgb(0x38, 0xC9, 0x8B);
+pub const SEMANTIC_WARNING: Color32 = Color32::from_rgb(0xFF, 0xBB, 0x2E);
+pub const SEMANTIC_ERROR: Color32 = Color32::from_rgb(0xFF, 0x55, 0x77);
+pub const SEMANTIC_MUTED: Color32 = Color32::from_rgb(0x80, 0x88, 0x99);
 
-pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(0xF3, 0xF6, 0xFC);
-pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(0xA8, 0xB4, 0xC7);
+pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(0xF5, 0xF7, 0xFA);
+pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(0x9A, 0xA3, 0xB2);
 
 pub const SPACE_XS: f32 = 4.0;
 pub const SPACE_SM: f32 = 8.0;
@@ -71,7 +72,7 @@ pub fn apply_skypilot_theme(ctx: &egui::Context) {
     visuals.widgets.active.fg_stroke = Stroke::new(1.0, BG_BASE);
     visuals.widgets.active.corner_radius = CornerRadius::same(RADIUS_MD);
 
-    visuals.selection.bg_fill = Color32::from_rgba_unmultiplied(0x8D, 0xB8, 0xFF, 0x40);
+    visuals.selection.bg_fill = Color32::from_rgba_unmultiplied(0xFF, 0x72, 0x46, 0x40);
     visuals.selection.stroke = Stroke::new(1.0, ACCENT_PRIMARY);
 
     style.visuals = visuals;

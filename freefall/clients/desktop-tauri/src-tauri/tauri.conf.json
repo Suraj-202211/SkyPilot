@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SkyPilot",
+  "version": "0.1.0",
+  "identifier": "dev.skypilot.desktop",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "SkyPilot",
+        "width": 720,
+        "height": 700,
+        "minWidth": 300,
+        "minHeight": 46,
+        "center": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+    }
+  }
+}

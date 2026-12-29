@@ -144,6 +144,69 @@ pub fn companion_avatar(ui: &mut egui::Ui, tone: StatusTone, size: f32) {
     }
 }
 
+/// Original SkyPilot character companion with state-driven expressions.
+pub fn character_companion(ui: &mut egui::Ui, tone: StatusTone, size: f32) -> egui::Response {
+    let color = tone.color();
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click_and_drag());
+    let c = rect.center();
+    let painter = ui.painter();
+    let r = size * 0.42;
+
+    // Soft ambient halo
+    painter.circle_filled(
+        c,
+        r * 1.15,
+        Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 0x1A),
+    );
+    // Character body (dark sculpted pill-circle with colored rim)
+    painter.circle_filled(c, r, SURFACE_ELEVATED);
+    painter.circle_stroke(c, r, Stroke::new(1.5, color));
+
+    // Expressive eyes
+    let eye_y = c.y - r * 0.12;
+    let eye_dx = r * 0.30;
+    let eye_r = (size * 0.055).max(2.0);
+    match tone {
+        StatusTone::Disconnected => {
+            // Quiet closed eyes
+            let s = Stroke::new(1.5, SEMANTIC_MUTED);
+            painter.line_segment([egui::pos2(c.x - eye_dx - eye_r, eye_y), egui::pos2(c.x - eye_dx + eye_r, eye_y)], s);
+            painter.line_segment([egui::pos2(c.x + eye_dx - eye_r, eye_y), egui::pos2(c.x + eye_dx + eye_r, eye_y)], s);
+        }
+        StatusTone::Error => {
+            // Concerned angled brows + dot eyes
+            painter.circle_filled(egui::pos2(c.x - eye_dx, eye_y), eye_r, color);
+            painter.circle_filled(egui::pos2(c.x + eye_dx, eye_y), eye_r, color);
+        }
+        StatusTone::Working => {
+            // Focused eyes + subtle orbital spark
+            let t = ui.ctx().input(|i| i.time) as f32;
+            let shift = (t * 2.5).sin() * (r * 0.08);
+            painter.circle_filled(egui::pos2(c.x - eye_dx + shift, eye_y), eye_r, color);
+            painter.circle_filled(egui::pos2(c.x + eye_dx + shift, eye_y), eye_r, color);
+            let angle = t * 2.6;
+            let dot = egui::pos2(c.x + angle.cos() * r, c.y + angle.sin() * r);
+            painter.circle_filled(dot, (size * 0.055).max(2.0), TEXT_PRIMARY);
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+        }
+        StatusTone::Warning => {
+            // Alert wide eyes + gentle ring pulse
+            let t = ui.ctx().input(|i| i.time) as f32;
+            let pulse = 1.0 + 0.06 * (t * 3.0).sin();
+            painter.circle_stroke(c, r * pulse, Stroke::new(1.5, color));
+            painter.circle_filled(egui::pos2(c.x - eye_dx, eye_y), eye_r * 1.15, color);
+            painter.circle_filled(egui::pos2(c.x + eye_dx, eye_y), eye_r * 1.15, color);
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+        }
+        StatusTone::Success => {
+            // Relaxed attentive eyes
+            painter.circle_filled(egui::pos2(c.x - eye_dx, eye_y), eye_r, color);
+            painter.circle_filled(egui::pos2(c.x + eye_dx, eye_y), eye_r, color);
+        }
+    }
+    resp
+}
+
 /// Tactile mode selector chip replacing generic dropdowns.
 pub fn mode_chip(ui: &mut egui::Ui, selected: bool, title: &str, subtitle: &str) -> egui::Response {
     let fill = if selected { SURFACE_ELEVATED } else { SURFACE_MAIN };
