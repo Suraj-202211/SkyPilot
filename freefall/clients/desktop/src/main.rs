@@ -20,6 +20,7 @@ struct DesktopApp {
     brain_status: BrainStatus,
     brain_note: Option<String>,
     prompt_input: String,
+    active_task_prompt: Option<String>,
     selected_mode: String,
     private_mode: bool,
     history: Vec<String>,
@@ -51,6 +52,7 @@ impl DesktopApp {
             brain_status: BrainStatus::Stopped,
             brain_note: None,
             prompt_input: String::new(),
+            active_task_prompt: None,
             history: Vec::new(),
             active_task_id: None,
             latest_task_log: None,
@@ -129,11 +131,12 @@ impl DesktopApp {
         }
         let prompt = self.prompt_input.trim().to_string();
         match self.cmd_tx.send(UiCommand::SubmitTask {
-            prompt,
+            prompt: prompt.clone(),
             mode: self.selected_mode.clone(),
             private: self.private_mode,
         }) {
             Ok(()) => {
+                self.active_task_prompt = Some(prompt);
                 self.prompt_input.clear();
                 self.status_banner = None;
                 true
@@ -285,18 +288,23 @@ impl eframe::App for DesktopApp {
                     });
                     ui.add_space(theme::SPACE_MD);
 
-                    if self.brain_status == BrainStatus::RunningTask {
+                    if matches!(
+                        self.brain_status,
+                        BrainStatus::RunningTask | BrainStatus::Cancelling | BrainStatus::Stopping
+                    ) {
                         components::card(ui, |ui| {
+                            let heading = match self.brain_status {
+                                BrainStatus::Cancelling => "Cancelling Task...",
+                                BrainStatus::Stopping => "Stopping...",
+                                _ => "Active Task",
+                            };
                             ui.label(
-                                egui::RichText::new("Active Task")
+                                egui::RichText::new(heading)
                                     .strong()
                                     .color(theme::ACCENT_PRIMARY),
                             );
-                            if !self.prompt_input.trim().is_empty() {
-                                ui.label(
-                                    egui::RichText::new(self.prompt_input.trim())
-                                        .color(theme::TEXT_PRIMARY),
-                                );
+                            if let Some(active) = &self.active_task_prompt {
+                                ui.label(egui::RichText::new(active).color(theme::TEXT_PRIMARY));
                             }
                             ui.add_space(theme::SPACE_SM);
                             if let Some(last) = self.history.last() {
@@ -307,7 +315,10 @@ impl eframe::App for DesktopApp {
                                 );
                                 ui.add_space(theme::SPACE_SM);
                             }
-                            if components::secondary_button(ui, "Stop Task (Esc ×2)", true).clicked() {
+                            let can_cancel = self.brain_status == BrainStatus::RunningTask;
+                            if components::secondary_button(ui, "Stop Task (Esc ×2)", can_cancel)
+                                .clicked()
+                            {
                                 self.cancel_task_from_ui();
                             }
                         });
@@ -395,10 +406,28 @@ impl eframe::App for DesktopApp {
                             "Minimize to tray on window close",
                         );
                         ui.checkbox(&mut self.settings.overlay_enabled, "Show floating companion");
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new("Default mode:").color(theme::TEXT_SECONDARY));
+                            egui::ComboBox::from_id_salt("default_mode_select")
+                                .selected_text(&self.settings.default_mode)
+                                .show_ui(ui, |ui| {
+                                    for m in ["background", "guide", "dry-run", "drive"] {
+                                        ui.selectable_value(
+                                            &mut self.settings.default_mode,
+                                            m.to_string(),
+                                            m,
+                                        );
+                                    }
+                                });
+                        });
                         ui.add_space(theme::SPACE_MD);
                         if components::primary_button(ui, "Save Settings", true).clicked() {
                             match self.settings.save() {
-                                Ok(()) => self.status_banner = Some("Settings saved.".into()),
+                                Ok(()) => {
+                                    self.private_mode = self.settings.private_by_default;
+                                    self.selected_mode = self.settings.default_mode.clone();
+                                    self.status_banner = Some("Settings saved.".into());
+                                }
                                 Err(e) => self.status_banner = Some(format!("Save failed: {e}")),
                             }
                         }
@@ -407,7 +436,7 @@ impl eframe::App for DesktopApp {
                 AppTab::Onboarding => {
                     components::card(ui, |ui| {
                         ui.label(
-                            egui::RichText::new("Overview & Setup")
+                            egui::RichText::new("Setup & Safety")
                                 .heading()
                                 .color(theme::TEXT_PRIMARY),
                         );
@@ -476,7 +505,14 @@ impl eframe::App for DesktopApp {
 impl DesktopApp {
     fn render_overlay(&mut self, ctx: &egui::Context) {
         let id = egui::ViewportId::from_hash_of("freefall_overlay");
-        let height = if self.brain_status == BrainStatus::Ready || self.pending_consent.is_some() {
+        let height = if matches!(
+            self.brain_status,
+            BrainStatus::Ready
+                | BrainStatus::RunningTask
+                | BrainStatus::Cancelling
+                | BrainStatus::Stopping
+        ) || self.pending_consent.is_some()
+        {
             140.0
         } else {
             76.0

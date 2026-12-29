@@ -116,14 +116,31 @@ pub fn companion_avatar(ui: &mut egui::Ui, tone: StatusTone, size: f32) {
     );
     painter.circle_filled(center, inner_r, color);
 
-    // Restrained orbital indicator when working/thinking
-    if matches!(tone, StatusTone::Working | StatusTone::Warning) {
-        let t = ui.ctx().input(|i| i.time) as f32;
-        let angle = t * 2.2;
-        let orbit_r = outer_r * 0.86;
-        let dot = egui::pos2(center.x + angle.cos() * orbit_r, center.y + angle.sin() * orbit_r);
-        painter.circle_filled(dot, (size * 0.07).max(2.5), TEXT_PRIMARY);
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+    // State-specific visual treatment
+    match tone {
+        StatusTone::Working => {
+            let t = ui.ctx().input(|i| i.time) as f32;
+            let orbit_r = outer_r * 0.86;
+            for (offset, dot_color) in [(0.0, TEXT_PRIMARY), (std::f32::consts::PI, color)] {
+                let angle = t * 2.2 + offset;
+                let dot = egui::pos2(
+                    center.x + angle.cos() * orbit_r,
+                    center.y + angle.sin() * orbit_r,
+                );
+                painter.circle_filled(dot, (size * 0.07).max(2.5), dot_color);
+            }
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+        }
+        StatusTone::Warning => {
+            let t = ui.ctx().input(|i| i.time) as f32;
+            let pulse = 0.86 + 0.06 * (t * 3.0).sin();
+            painter.circle_stroke(center, outer_r * pulse, Stroke::new(1.5, color));
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+        }
+        StatusTone::Error => {
+            painter.circle_stroke(center, outer_r * 0.94, Stroke::new(1.5, color));
+        }
+        StatusTone::Success | StatusTone::Disconnected => {}
     }
 }
 
