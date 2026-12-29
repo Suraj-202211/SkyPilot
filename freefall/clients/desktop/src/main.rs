@@ -598,7 +598,10 @@ impl DesktopApp {
                     if let Some(note) = &self.brain_note {
                         ui.small(note);
                     }
-                } else if matches!(self.brain_status, BrainStatus::RunningTask | BrainStatus::Cancelling) {
+                } else if matches!(
+                    self.brain_status,
+                    BrainStatus::RunningTask | BrainStatus::Cancelling | BrainStatus::Stopping
+                ) {
                     // Mode 2: Working
                     let label = match (self.active_task_id, self.task_state) {
                         (Some(id), Some(st)) => format!("Task #{id}: {st:?}"),

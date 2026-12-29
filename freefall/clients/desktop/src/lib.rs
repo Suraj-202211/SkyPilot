@@ -1,7 +1,7 @@
 //! Shared SkyPilot desktop backend library (`contracts`, `state`, `worker`).
 //!
-//! Exposes the existing desktop worker without duplicating execution logic so
-//! both the `egui` binary and the W8 Tauri 2 frontend share one implementation.
+//! Exposes the desktop worker, contracts, and persisted settings as a library
+//! target alongside the `freefall-desktop` binary.
 
 pub mod contracts;
 pub mod state;
