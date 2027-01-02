@@ -189,6 +189,10 @@ impl eframe::App for DesktopApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(480.0, 176.0)));
+            if let Some(monitor_size) = ctx.input(|i| i.viewport().monitor_size) {
+                let x = ((monitor_size.x - 480.0) * 0.5).max(0.0);
+                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x, 18.0)));
+            }
         }
         self.drain_events();
 
