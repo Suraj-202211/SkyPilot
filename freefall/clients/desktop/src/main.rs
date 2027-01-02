@@ -30,6 +30,7 @@ struct DesktopApp {
     pending_consent: Option<ConsentPrompt>,
     consent_submitted: bool,
     status_banner: Option<String>,
+    window_size_initialized: bool,
     exiting: bool,
     cmd_tx: Sender<UiCommand>,
     evt_rx: Receiver<CoreEvent>,
@@ -60,6 +61,7 @@ impl DesktopApp {
             pending_consent: None,
             consent_submitted: false,
             status_banner: None,
+            window_size_initialized: false,
             exiting: false,
             cmd_tx,
             evt_rx,
@@ -182,6 +184,12 @@ impl DesktopApp {
 impl eframe::App for DesktopApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         theme::apply_skypilot_theme(ctx);
+        if !self.window_size_initialized {
+            self.window_size_initialized = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(480.0, 176.0)));
+        }
         self.drain_events();
 
         if let Some(tray) = &self.tray {
@@ -407,6 +415,8 @@ fn main() -> eframe::Result<()> {
             .with_inner_size([480.0, 176.0])
             .with_min_inner_size([400.0, 140.0])
             .with_max_inner_size([640.0, 320.0])
+            .with_maximized(false)
+            .with_fullscreen(false)
             .with_decorations(false)
             .with_always_on_top()
             .with_title("SkyPilot"),
