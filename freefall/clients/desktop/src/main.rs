@@ -188,9 +188,9 @@ impl eframe::App for DesktopApp {
             self.window_size_initialized = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
-            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(480.0, 176.0)));
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(580.0, 118.0)));
             if let Some(monitor_size) = ctx.input(|i| i.viewport().monitor_size) {
-                let x = ((monitor_size.x - 480.0) * 0.5).max(0.0);
+                let x = ((monitor_size.x - 580.0) * 0.5).max(0.0);
                 ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x, 18.0)));
             }
         }
@@ -226,7 +226,7 @@ impl eframe::App for DesktopApp {
             BrainStatus::Starting => ("Starting...", components::StatusTone::Working),
             BrainStatus::Connecting => ("Connecting...", components::StatusTone::Working),
             BrainStatus::Authenticating => ("Authenticating...", components::StatusTone::Working),
-            BrainStatus::Ready => ("Ready", components::StatusTone::Success),
+            BrainStatus::Ready => ("Connected", components::StatusTone::Success),
             BrainStatus::RunningTask => ("Working", components::StatusTone::Working),
             BrainStatus::Cancelling => ("Cancelling...", components::StatusTone::Warning),
             BrainStatus::Stopping => ("Stopping...", components::StatusTone::Warning),
@@ -245,14 +245,15 @@ impl eframe::App for DesktopApp {
             .frame(egui::Frame::new().fill(theme::BG_BASE).inner_margin(egui::Margin::same(theme::SPACE_SM as i8)))
             .show(ctx, |ui| {
                 components::panel_frame(border_color).show(ui, |ui| {
-                    // Compact draggable top row: SkyPilot identity + status dot + Start/Stop + close
+                    // Compact draggable top row: Paper-plane icon + SkyPilot + dot + status + ×
                     let header_resp = ui.horizontal(|ui| {
-                        components::status_dot(ui, status_tone);
+                        components::paper_plane_icon(ui, 18.0, egui::Color32::from_rgb(0x2F, 0x80, 0xFF));
                         ui.label(
                             egui::RichText::new("SkyPilot")
                                 .strong()
                                 .color(theme::TEXT_PRIMARY),
                         );
+                        components::status_dot(ui, status_tone);
                         ui.label(
                             egui::RichText::new(status_label)
                                 .small()
@@ -266,13 +267,11 @@ impl eframe::App for DesktopApp {
                                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                             }
                             if matches!(self.brain_status, BrainStatus::Stopped | BrainStatus::Failed) {
-                                if components::primary_button(ui, "Start", true).clicked() {
+                                if components::secondary_button(ui, "Start", true).clicked() {
                                     let _ = self.cmd_tx.send(UiCommand::StartBrain {
                                         brain_addr: self.settings.brain_addr.clone(),
                                     });
                                 }
-                            } else if components::secondary_button(ui, "Stop Brain", true).clicked() {
-                                let _ = self.cmd_tx.send(UiCommand::StopBrain);
                             }
                         });
                     });
@@ -350,55 +349,37 @@ impl eframe::App for DesktopApp {
                             });
                         });
                     } else {
-                        // Default / idle / text-entry state
-                        let mut submit_now = false;
-                        let edit = egui::TextEdit::multiline(&mut self.prompt_input)
-                            .desired_rows(2)
-                            .desired_width(f32::INFINITY)
-                            .hint_text("Ask SkyPilot to do something... (Enter to send, Shift+Enter for newline)");
-                        let resp = ui.add(edit);
-                        if resp.has_focus()
-                            && ctx.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift)
-                        {
-                            submit_now = true;
-                        }
-                        if submit_now && self.can_submit_task() {
-                            self.prompt_input = self.prompt_input.trim_end_matches('\n').to_string();
-                            self.submit_task_from_ui();
-                        }
-
-                        ui.add_space(theme::SPACE_XS);
-                        ui.horizontal(|ui| {
-                            if let Some(note) = &self.brain_note {
-                                ui.label(
-                                    egui::RichText::new(note)
-                                        .small()
-                                        .color(if self.brain_status == BrainStatus::Failed {
-                                            theme::SEMANTIC_ERROR
-                                        } else {
-                                            theme::TEXT_SECONDARY
-                                        }),
-                                );
-                            } else if let Some(banner) = &self.status_banner {
-                                ui.label(
-                                    egui::RichText::new(banner)
-                                        .small()
-                                        .color(theme::SEMANTIC_WARNING),
-                                );
-                            } else {
-                                ui.label(
-                                    egui::RichText::new(&self.selected_mode)
-                                        .small()
-                                        .color(theme::SEMANTIC_MUTED),
-                                );
-                            }
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let can_send = self.can_submit_task();
-                                if components::primary_button(ui, "Send", can_send).clicked() {
-                                    self.submit_task_from_ui();
-                                }
+                        // Sleek single pill input bar matching reference
+                        egui::Frame::new()
+                            .fill(egui::Color32::from_rgb(0x07, 0x0D, 0x19))
+                            .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(0x1E, 0x32, 0x54)))
+                            .corner_radius(egui::CornerRadius::same(theme::RADIUS_PILL))
+                            .inner_margin(egui::Margin::symmetric(12, 6))
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    let mut submit_now = false;
+                                    let avail = (ui.available_width() - 88.0).max(160.0);
+                                    let edit = egui::TextEdit::multiline(&mut self.prompt_input)
+                                        .desired_rows(1)
+                                        .desired_width(avail)
+                                        .frame(false)
+                                        .hint_text("Ask SkyPilot to do something... (Enter to send, Shift+Enter for newline)");
+                                    let resp = ui.add(edit);
+                                    if resp.has_focus()
+                                        && ctx.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift)
+                                    {
+                                        submit_now = true;
+                                    }
+                                    if submit_now && self.can_submit_task() {
+                                        self.prompt_input = self.prompt_input.trim_end_matches('\n').to_string();
+                                        self.submit_task_from_ui();
+                                    }
+                                    let can_send = self.can_submit_task();
+                                    if components::send_pill_button(ui, "Send", can_send).clicked() {
+                                        self.submit_task_from_ui();
+                                    }
+                                });
                             });
-                        });
                     }
                 });
             });
@@ -416,9 +397,9 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         persist_window: false,
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([480.0, 176.0])
-            .with_min_inner_size([400.0, 140.0])
-            .with_max_inner_size([640.0, 320.0])
+            .with_inner_size([580.0, 118.0])
+            .with_min_inner_size([440.0, 104.0])
+            .with_max_inner_size([720.0, 260.0])
             .with_maximized(false)
             .with_fullscreen(false)
             .with_decorations(false)

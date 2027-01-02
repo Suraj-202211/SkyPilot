@@ -28,6 +28,73 @@ impl StatusTone {
     }
 }
 
+/// Crisp vector paper-plane icon (SkyPilot identity & Send button).
+pub fn paper_plane_icon(ui: &mut egui::Ui, size: f32, color: Color32) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
+    let l = rect.left();
+    let t = rect.top();
+    let w = rect.width();
+    let h = rect.height();
+    let tip = egui::pos2(l + w * 0.94, t + h * 0.08);
+    let left_wing = egui::pos2(l + w * 0.06, t + h * 0.44);
+    let mid_inner = egui::pos2(l + w * 0.44, t + h * 0.56);
+    let bottom_wing = egui::pos2(l + w * 0.58, t + h * 0.94);
+
+    let painter = ui.painter();
+    painter.add(egui::Shape::convex_polygon(
+        vec![tip, left_wing, mid_inner],
+        color,
+        Stroke::NONE,
+    ));
+    painter.add(egui::Shape::convex_polygon(
+        vec![tip, mid_inner, bottom_wing],
+        Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 205),
+        Stroke::NONE,
+    ));
+}
+
+/// Primary vibrant blue pill button with a crisp inline paper-plane icon before the label.
+pub fn send_pill_button(ui: &mut egui::Ui, label: &str, enabled: bool) -> egui::Response {
+    let fill = if enabled {
+        Color32::from_rgb(0x1D, 0x5C, 0xD6)
+    } else {
+        Color32::from_rgb(0x18, 0x35, 0x6B)
+    };
+    let fg = if enabled {
+        Color32::WHITE
+    } else {
+        Color32::from_rgb(0x8E, 0xA8, 0xD6)
+    };
+    let btn = egui::Button::new(RichText::new(format!("      {label}  ")).color(fg).strong())
+        .fill(fill)
+        .corner_radius(CornerRadius::same(RADIUS_PILL))
+        .min_size(egui::vec2(86.0, 30.0));
+    let resp = ui.add_enabled(enabled, btn);
+
+    // Draw small paper-plane icon inside the left side of the pill before the label
+    let rect = resp.rect;
+    let icon_size = 13.0_f32;
+    let l = rect.left() + 13.0;
+    let t = rect.center().y - icon_size * 0.5;
+    let tip = egui::pos2(l + icon_size * 0.94, t + icon_size * 0.08);
+    let left_wing = egui::pos2(l + icon_size * 0.06, t + icon_size * 0.44);
+    let mid_inner = egui::pos2(l + icon_size * 0.44, t + icon_size * 0.56);
+    let bottom_wing = egui::pos2(l + icon_size * 0.58, t + icon_size * 0.94);
+
+    let painter = ui.painter();
+    painter.add(egui::Shape::convex_polygon(
+        vec![tip, left_wing, mid_inner],
+        fg,
+        Stroke::NONE,
+    ));
+    painter.add(egui::Shape::convex_polygon(
+        vec![tip, mid_inner, bottom_wing],
+        Color32::from_rgba_unmultiplied(fg.r(), fg.g(), fg.b(), 205),
+        Stroke::NONE,
+    ));
+    resp
+}
+
 /// Minimal solid status dot for the floating command panel (no glow or animation).
 pub fn status_dot(ui: &mut egui::Ui, tone: StatusTone) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
