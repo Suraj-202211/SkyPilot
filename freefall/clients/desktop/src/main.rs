@@ -233,8 +233,8 @@ impl eframe::App for DesktopApp {
             .frame(egui::Frame::new().fill(theme::BG_BASE).inner_margin(egui::Margin::same(theme::SPACE_SM as i8)))
             .show(ctx, |ui| {
                 components::panel_frame(border_color).show(ui, |ui| {
-                    // Compact top row: SkyPilot identity + status dot + Start/Stop
-                    ui.horizontal(|ui| {
+                    // Compact draggable top row: SkyPilot identity + status dot + Start/Stop + close
+                    let header_resp = ui.horizontal(|ui| {
                         components::status_dot(ui, status_tone);
                         ui.label(
                             egui::RichText::new("SkyPilot")
@@ -247,6 +247,12 @@ impl eframe::App for DesktopApp {
                                 .color(theme::TEXT_SECONDARY),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .add(egui::Button::new(egui::RichText::new("×").color(theme::TEXT_SECONDARY)).frame(false))
+                                .clicked()
+                            {
+                                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                            }
                             if matches!(self.brain_status, BrainStatus::Stopped | BrainStatus::Failed) {
                                 if components::primary_button(ui, "Start", true).clicked() {
                                     let _ = self.cmd_tx.send(UiCommand::StartBrain {
@@ -258,6 +264,9 @@ impl eframe::App for DesktopApp {
                             }
                         });
                     });
+                    if header_resp.response.interact(egui::Sense::drag()).drag_started() {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                    }
 
                     ui.add_space(theme::SPACE_XS);
 
@@ -382,161 +391,7 @@ impl eframe::App for DesktopApp {
                 });
             });
 
-        if self.settings.overlay_enabled && !self.exiting {
-            self.render_overlay(ctx);
-        }
-
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
-    }
-}
-
-impl DesktopApp {
-    fn render_overlay(&mut self, ctx: &egui::Context) {
-        let id = egui::ViewportId::from_hash_of("freefall_overlay");
-        let height = if matches!(
-            self.brain_status,
-            BrainStatus::Ready
-                | BrainStatus::RunningTask
-                | BrainStatus::Cancelling
-                | BrainStatus::Stopping
-        ) || self.pending_consent.is_some()
-        {
-            140.0
-        } else {
-            76.0
-        };
-        let size = [320.0, height];
-        let mut builder = egui::ViewportBuilder::default()
-            .with_title("SkyPilot Overlay")
-            .with_always_on_top()
-            .with_decorations(false)
-            .with_inner_size(size)
-            .with_active(false);
-        if let Some(saved) = self.settings.overlay_pos {
-            let monitor = ctx.input(|i| i.viewport().monitor_size);
-            let area = monitor
-                .map(|m| [0.0, 0.0, m.x, m.y])
-                .unwrap_or([0.0, 0.0, 1920.0, 1080.0]);
-            let pos = clamp_overlay_pos(saved, size, &[area]);
-            builder = builder.with_position(egui::pos2(pos[0], pos[1]));
-        }
-
-        ctx.show_viewport_immediate(id, builder, |ov_ctx, _class| {
-            theme::apply_skypilot_theme(ov_ctx);
-            if let Some(rect) = ov_ctx.input(|i| i.viewport().outer_rect) {
-                let pos = [rect.min.x, rect.min.y];
-                if pos[0].is_finite() && pos[1].is_finite() && self.settings.overlay_pos != Some(pos) {
-                    self.settings.overlay_pos = Some(pos);
-                }
-            }
-            egui::CentralPanel::default().show(ov_ctx, |ui| {
-                let header = ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("SkyPilot").strong().color(theme::TEXT_PRIMARY));
-                    let (ov_label, ov_tone) = match self.brain_status {
-                        BrainStatus::Ready => ("Ready", components::StatusTone::Success),
-                        BrainStatus::RunningTask => ("Working", components::StatusTone::Working),
-                        BrainStatus::Failed => ("Error", components::StatusTone::Error),
-                        BrainStatus::Cancelling | BrainStatus::Stopping => {
-                            ("Stopping", components::StatusTone::Warning)
-                        }
-                        _ => ("Idle", components::StatusTone::Disconnected),
-                    };
-                    components::status_pill(ui, ov_label, ov_tone);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.small_button("Hide").clicked() {
-                            self.settings.overlay_enabled = false;
-                            let _ = self.settings.save();
-                        }
-                        if ui.small_button("Open").clicked() {
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-                        }
-                    });
-                });
-                if header.response.interact(egui::Sense::drag()).dragged() {
-                    ov_ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
-                }
-                ui.separator();
-
-                // Mode 1: Needs Attention (Consent, Failed, Uncertain)
-                if let Some(consent) = self.pending_consent.clone() {
-                    ui.colored_label(egui::Color32::YELLOW, format!("Needs Consent: {}", consent.title));
-                    ui.small(&consent.details);
-                    ui.horizontal(|ui| {
-                        let enabled = !self.consent_submitted;
-                        if ui.add_enabled(enabled, egui::Button::new("Deny")).clicked() {
-                            self.respond_consent_from_ui(false);
-                        }
-                        if ui.add_enabled(enabled, egui::Button::new("Approve")).clicked() {
-                            self.respond_consent_from_ui(true);
-                        }
-                        if self.consent_submitted {
-                            ui.small("Awaiting...");
-                        }
-                    });
-                } else if self.brain_status == BrainStatus::Failed
-                    || matches!(self.task_state, Some(TaskState::Uncertain | TaskState::Failed))
-                {
-                    let msg = if self.task_state == Some(TaskState::Uncertain) {
-                        "Uncertain: connection lost while active (may still be running)"
-                    } else {
-                        "Needs Attention: Check main window"
-                    };
-                    ui.colored_label(egui::Color32::RED, msg);
-                    if let Some(note) = &self.brain_note {
-                        ui.small(note);
-                    }
-                } else if matches!(
-                    self.brain_status,
-                    BrainStatus::RunningTask | BrainStatus::Cancelling | BrainStatus::Stopping
-                ) {
-                    // Mode 2: Working
-                    let label = match (self.active_task_id, self.task_state) {
-                        (Some(id), Some(st)) => format!("Task #{id}: {st:?}"),
-                        _ => format!("Working ({:?})", self.brain_status),
-                    };
-                    ui.colored_label(egui::Color32::LIGHT_BLUE, label);
-                    if let Some(last) = &self.latest_task_log {
-                        ui.small(last);
-                    }
-                    ui.horizontal(|ui| {
-                        let can_cancel = self.brain_status == BrainStatus::RunningTask;
-                        if ui.add_enabled(can_cancel, egui::Button::new("Cancel")).clicked() {
-                            self.cancel_task_from_ui();
-                        }
-                        ui.small("Esc x2: Emergency Stop");
-                    });
-                } else {
-                    // Mode 3: Idle
-                    let color = if self.brain_status == BrainStatus::Ready {
-                        egui::Color32::GREEN
-                    } else {
-                        egui::Color32::GRAY
-                    };
-                    ui.horizontal(|ui| {
-                        ui.colored_label(color, format!("Brain: {:?}", self.brain_status));
-                        if matches!(self.brain_status, BrainStatus::Stopped | BrainStatus::Failed) {
-                            if ui.small_button("Start Brain").clicked() {
-                                let _ = self.cmd_tx.send(UiCommand::StartBrain {
-                                    brain_addr: self.settings.brain_addr.clone(),
-                                });
-                            }
-                        }
-                    });
-                    if self.brain_status == BrainStatus::Ready {
-                        ui.add(
-                            egui::TextEdit::multiline(&mut self.prompt_input)
-                                .desired_rows(2)
-                                .hint_text("Describe what SkyPilot should do..."),
-                        );
-                        let can_send = self.can_submit_task();
-                        if ui.add_enabled(can_send, egui::Button::new("Submit")).clicked() {
-                            self.submit_task_from_ui();
-                        }
-                    }
-                }
-            });
-        });
     }
 }
 
@@ -550,6 +405,7 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([480.0, 176.0])
             .with_min_inner_size([400.0, 140.0])
+            .with_decorations(false)
             .with_always_on_top()
             .with_title("SkyPilot"),
         ..Default::default()
