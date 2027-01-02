@@ -182,15 +182,19 @@ impl DesktopApp {
 }
 
 impl eframe::App for DesktopApp {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [0.0, 0.0, 0.0, 0.0]
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         theme::apply_skypilot_theme(ctx);
         if !self.window_size_initialized {
             self.window_size_initialized = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
-            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(580.0, 118.0)));
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(620.0, 118.0)));
             if let Some(monitor_size) = ctx.input(|i| i.viewport().monitor_size) {
-                let x = ((monitor_size.x - 580.0) * 0.5).max(0.0);
+                let x = ((monitor_size.x - 620.0) * 0.5).max(0.0);
                 ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x, 18.0)));
             }
         }
@@ -242,7 +246,7 @@ impl eframe::App for DesktopApp {
         };
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::BG_BASE).inner_margin(egui::Margin::same(theme::SPACE_SM as i8)))
+            .frame(egui::Frame::new().fill(egui::Color32::TRANSPARENT).inner_margin(egui::Margin::same(2)))
             .show(ctx, |ui| {
                 components::panel_frame(border_color).show(ui, |ui| {
                     // Compact draggable top row: Paper-plane icon + SkyPilot + dot + status + ×
@@ -358,12 +362,12 @@ impl eframe::App for DesktopApp {
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     let mut submit_now = false;
-                                    let avail = (ui.available_width() - 88.0).max(160.0);
+                                    let avail = (ui.available_width() - 96.0).max(200.0);
                                     let edit = egui::TextEdit::multiline(&mut self.prompt_input)
                                         .desired_rows(1)
                                         .desired_width(avail)
                                         .frame(false)
-                                        .hint_text("Ask SkyPilot to do something... (Enter to send, Shift+Enter for newline)");
+                                        .hint_text("Ask SkyPilot... (Enter to send, Shift+Enter for newline)");
                                     let resp = ui.add(edit);
                                     if resp.has_focus()
                                         && ctx.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift)
@@ -397,12 +401,13 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         persist_window: false,
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([580.0, 118.0])
-            .with_min_inner_size([440.0, 104.0])
-            .with_max_inner_size([720.0, 260.0])
+            .with_inner_size([620.0, 118.0])
+            .with_min_inner_size([480.0, 104.0])
+            .with_max_inner_size([760.0, 260.0])
             .with_maximized(false)
             .with_fullscreen(false)
             .with_decorations(false)
+            .with_transparent(true)
             .with_always_on_top()
             .with_title("SkyPilot"),
         ..Default::default()
