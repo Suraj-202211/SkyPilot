@@ -402,9 +402,11 @@ fn main() -> eframe::Result<()> {
 
     let tray = DesktopTray::new().ok();
     let options = eframe::NativeOptions {
+        persist_window: false,
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([480.0, 176.0])
             .with_min_inner_size([400.0, 140.0])
+            .with_max_inner_size([640.0, 320.0])
             .with_decorations(false)
             .with_always_on_top()
             .with_title("SkyPilot"),
