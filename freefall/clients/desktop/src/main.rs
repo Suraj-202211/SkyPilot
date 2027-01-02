@@ -2,6 +2,7 @@
 
 mod components;
 mod contracts;
+mod onboarding;
 mod state;
 mod theme;
 mod tray;
@@ -16,6 +17,7 @@ use worker::spawn_core_worker;
 
 struct DesktopApp {
     tab: AppTab,
+    onboarding: onboarding::OnboardingState,
     settings: DesktopSettings,
     brain_status: BrainStatus,
     brain_note: Option<String>,
@@ -47,6 +49,7 @@ impl DesktopApp {
         };
         Self {
             tab,
+            onboarding: onboarding::OnboardingState::default(),
             selected_mode: settings.default_mode.clone(),
             private_mode: settings.private_by_default,
             settings,
@@ -192,10 +195,16 @@ impl eframe::App for DesktopApp {
             self.window_size_initialized = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
-            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(620.0, 118.0)));
+            let (w, h, top_y) = if self.tab == AppTab::Onboarding {
+                (onboarding::ONBOARDING_WIDTH, onboarding::ONBOARDING_HEIGHT, None)
+            } else {
+                (620.0, 118.0, Some(18.0))
+            };
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w, h)));
             if let Some(monitor_size) = ctx.input(|i| i.viewport().monitor_size) {
-                let x = ((monitor_size.x - 620.0) * 0.5).max(0.0);
-                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x, 18.0)));
+                let x = ((monitor_size.x - w) * 0.5).max(0.0);
+                let y = top_y.unwrap_or_else(|| ((monitor_size.y - h) * 0.5).max(0.0));
+                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x, y)));
             }
         }
         self.drain_events();
@@ -223,6 +232,42 @@ impl eframe::App for DesktopApp {
         if ctx.input(|i| i.viewport().close_requested()) && !self.exiting && self.settings.minimize_to_tray_on_close {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        }
+
+        if self.tab == AppTab::Onboarding {
+            let mut consent_decision: Option<bool> = None;
+            let mut submitted_prompt: Option<String> = None;
+            let outcome = onboarding::render_onboarding(
+                ctx,
+                &mut self.onboarding,
+                &mut self.settings,
+                self.brain_status,
+                self.brain_note.as_deref(),
+                self.pending_consent.as_ref(),
+                self.consent_submitted,
+                &self.cmd_tx,
+                &mut |approved| consent_decision = Some(approved),
+                &mut |prompt| {
+                    submitted_prompt = Some(prompt.to_string());
+                    true
+                },
+            );
+            if let Some(approved) = consent_decision {
+                self.respond_consent_from_ui(approved);
+            }
+            if let Some(prompt) = submitted_prompt {
+                self.prompt_input = prompt;
+                self.submit_task_from_ui();
+            }
+            if matches!(outcome, onboarding::OnboardingOutcome::Complete) {
+                self.settings.onboarding_complete = true;
+                self.private_mode = self.settings.private_by_default;
+                let _ = self.settings.save();
+                self.tab = AppTab::Session;
+                self.window_size_initialized = false;
+            }
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            return;
         }
 
         let (status_label, status_tone) = match self.brain_status {
@@ -258,11 +303,30 @@ impl eframe::App for DesktopApp {
                                 .color(theme::TEXT_PRIMARY),
                         );
                         components::status_dot(ui, status_tone);
+                        let status_display = if self.brain_status == BrainStatus::Failed {
+                            if let Some(note) = &self.brain_note {
+                                let short: String = note.chars().take(52).collect();
+                                if note.chars().count() > 52 {
+                                    format!("Error — {short}...")
+                                } else {
+                                    format!("Error — {short}")
+                                }
+                            } else {
+                                status_label.to_string()
+                            }
+                        } else {
+                            status_label.to_string()
+                        };
                         ui.label(
-                            egui::RichText::new(status_label)
+                            egui::RichText::new(status_display)
                                 .small()
-                                .color(theme::TEXT_SECONDARY),
-                        );
+                                .color(if self.brain_status == BrainStatus::Failed {
+                                    theme::SEMANTIC_ERROR
+                                } else {
+                                    theme::TEXT_SECONDARY
+                                }),
+                        )
+                        .on_hover_text(self.brain_note.as_deref().unwrap_or(status_label));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui
                                 .add(egui::Button::new(egui::RichText::new("×").color(theme::TEXT_SECONDARY)).frame(false))
